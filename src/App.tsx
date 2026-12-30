@@ -1,18 +1,30 @@
 import { useEffect, useState } from 'react';
-import { Coffee, Receipt, ChefHat, AlertTriangle, CheckSquare, MessageSquare, Wallet, BarChart3, LogOut, ShieldCheck, BookOpen } from 'lucide-react';
-import DayClosing from './pages/DayClosing';
-import Reports from './pages/Reports';
+import {
+  Coffee,
+  Receipt,
+  ChefHat,
+  AlertTriangle,
+  CheckSquare,
+  MessageSquare,
+  Wallet,
+  BarChart3,
+  LogOut,
+  ShieldCheck,
+  BookOpen,
+} from 'lucide-react';
 import { supabase } from './lib/supabase';
+import { LABELS, type Lang } from './lib/i18n';
 import Login from './pages/Login';
 import Billing from './pages/Billing';
 import Orders from './pages/Orders';
 import StockAlerts from './pages/StockAlerts';
-import Udhaar from './pages/Udhaar';
-import { LABELS, type Lang } from './lib/i18n';
 import Tasks from './pages/Tasks';
 import TeamChat from './pages/TeamChat';
+import DayClosing from './pages/DayClosing';
+import Reports from './pages/Reports';
+import Udhaar from './pages/Udhaar';
 
-type Tab = 'billing' | 'orders' | 'alerts' | 'tasks' | 'chat' | 'udhaar' | 'closing' | 'reports';
+type Tab = 'billing' | 'orders' | 'alerts' | 'tasks' | 'chat' | 'closing' | 'reports' | 'udhaar';
 
 export default function App() {
   const [session, setSession] = useState<any>(null);
@@ -21,6 +33,7 @@ export default function App() {
   const [shop, setShop] = useState<any>(null);
   const [tab, setTab] = useState<Tab>('billing');
   const [lang, setLang] = useState<Lang>('en');
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
@@ -33,11 +46,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session?.user) {
-      setProfile(null);
-      setShop(null);
-      return;
-    }
+    if (!session?.user) return;
     (async () => {
       const { data: prof } = await supabase
         .from('profiles')
@@ -56,6 +65,14 @@ export default function App() {
     })();
   }, [session]);
 
+  const handleLogout = async () => {
+    await supabase.auth.signOut();
+    setSession(null);
+    setProfile(null);
+    setShop(null);
+    setTab('billing');
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-500 text-sm">
@@ -65,20 +82,27 @@ export default function App() {
   }
 
   if (!session && !profile) {
-  return (
-    <Login
-      onPinSuccess={async (pinProfile) => {
-        setProfile(pinProfile);
-        const { data: s } = await supabase
-          .from('shops')
-          .select('*')
-          .eq('id', pinProfile.shop_id)
-          .single();
-        setShop(s);
-      }}
-    />
-  );
-}
+    return (
+      <Login
+        onPinSuccess={async (pinProfile) => {
+          const { data: s } = await supabase
+            .from('shops')
+            .select('*')
+            .eq('id', pinProfile.shop_id)
+            .single();
+          setProfile(pinProfile);
+          setShop(
+            s || {
+              id: pinProfile.shop_id,
+              name: 'DukanFlow Café',
+              upi_id: 'dukanflow@upi',
+              gst_enabled: true,
+            }
+          );
+        }}
+      />
+    );
+  }
 
   if (!profile || !shop) {
     return (
@@ -90,7 +114,7 @@ export default function App() {
           Run the Step 1 SQL snippet with your User UID in Supabase.
         </p>
         <button
-          onClick={() => supabase.auth.signOut()}
+          onClick={handleLogout}
           className="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-bold"
         >
           Sign Out
@@ -99,6 +123,20 @@ export default function App() {
     );
   }
 
+  const navItems = [
+  { id: 'billing', label: LABELS[lang].billing, icon: Receipt },
+  { id: 'orders', label: LABELS[lang].orders, icon: ChefHat },
+  { id: 'alerts', label: LABELS[lang].alerts, icon: AlertTriangle },
+  { id: 'tasks', label: LABELS[lang].tasks, icon: CheckSquare },
+  { id: 'chat', label: LABELS[lang].chat, icon: MessageSquare },
+  ...(profile.role === 'admin'
+    ? [
+        { id: 'closing', label: LABELS[lang].closing, icon: Wallet },
+        { id: 'reports', label: LABELS[lang].reports, icon: BarChart3 },
+        { id: 'udhaar', label: LABELS[lang].udhaar, icon: BookOpen },
+      ]
+    : []),
+];
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-20 md:pb-6">
       <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-10">
@@ -116,16 +154,7 @@ export default function App() {
         </div>
 
         <nav className="hidden md:flex items-center gap-1">
-          {[
-              { id: 'billing', label: LABELS[lang].billing, icon: Receipt },
-              { id: 'orders', label: LABELS[lang].orders, icon: ChefHat },
-              { id: 'alerts', label: LABELS[lang].alerts, icon: AlertTriangle },
-              { id: 'tasks', label: LABELS[lang].tasks, icon: CheckSquare },
-              { id: 'chat', label: LABELS[lang].chat, icon: MessageSquare },
-              { id: 'closing', label: LABELS[lang].closing, icon: Wallet },
-              { id: 'reports', label: LABELS[lang].reports, icon: BarChart3 },
-              { id: 'udhaar', label: LABELS[lang].udhaar, icon: BookOpen },
-            ].map(({ id, label, icon: Icon }) => (
+          {navItems.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => setTab(id as Tab)}
@@ -150,7 +179,7 @@ export default function App() {
           </select>
 
           <button
-            onClick={() => supabase.auth.signOut()}
+            onClick={handleLogout}
             className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold flex items-center gap-1.5 hover:border-rose-400 hover:text-rose-600"
           >
             <LogOut className="w-4 h-4" /> {LABELS[lang].logout}
@@ -166,20 +195,11 @@ export default function App() {
         {tab === 'chat' && <TeamChat shopId={shop.id} profile={profile} />}
         {tab === 'closing' && <DayClosing shopId={shop.id} profile={profile} />}
         {tab === 'reports' && <Reports shopId={shop.id} role={profile.role} />}
-        {tab === 'udhaar' && <Udhaar shop={shop}/>}
-        </main>
+        {tab === 'udhaar' && <Udhaar shop={shop} />}
+      </main>
 
       <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around py-2 px-1 z-20 overflow-x-auto">
-        {[
-  { id: 'billing', label: LABELS[lang].billing, icon: Receipt },
-  { id: 'orders', label: LABELS[lang].orders, icon: ChefHat },
-  { id: 'alerts', label: LABELS[lang].alerts, icon: AlertTriangle },
-  { id: 'tasks', label: LABELS[lang].tasks, icon: CheckSquare },
-  { id: 'chat', label: LABELS[lang].chat, icon: MessageSquare },
-  { id: 'closing', label: LABELS[lang].closing, icon: Wallet },
-  { id: 'reports', label: LABELS[lang].reports, icon: BarChart3 },
-  { id: 'udhaar', label: LABELS[lang].udhaar, icon: BookOpen },
-].map(({ id, label, icon: Icon }) => (
+        {navItems.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setTab(id as Tab)}
